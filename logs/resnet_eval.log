@@ -1,0 +1,22 @@
+/opt/anaconda3/envs/golden-berry/lib/python3.10/site-packages/torchvision/io/image.py:14: UserWarning: Failed to load image Python extension: 'dlopen(/opt/anaconda3/envs/golden-berry/lib/python3.10/site-packages/torchvision/image.so, 0x0006): Library not loaded: @rpath/libjpeg.9.dylib
+  Referenced from: <0B7EB158-53DC-3403-8A49-22178CAB4612> /opt/anaconda3/envs/golden-berry/lib/python3.10/site-packages/torchvision/image.so
+  Reason: tried: '/opt/anaconda3/envs/golden-berry/lib/python3.10/site-packages/torchvision/../../../libjpeg.9.dylib' (no such file), '/opt/anaconda3/envs/golden-berry/lib/python3.10/site-packages/torchvision/../../../libjpeg.9.dylib' (no such file), '/opt/anaconda3/envs/golden-berry/lib/python3.10/lib-dynload/../../libjpeg.9.dylib' (no such file), '/opt/anaconda3/envs/golden-berry/bin/../lib/libjpeg.9.dylib' (no such file)'If you don't plan on using image functionality from `torchvision.io`, you can ignore this warning. Otherwise, there might be something wrong with your environment. Did you have `libjpeg` or `libpng` installed before building `torchvision` from source?
+  warn(
+/Users/nirvar/vscode_projects/golden-berry-cnn/src/golden_berry/models/evaluate.py:37: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  model.load_state_dict(torch.load(weights, map_location=device))
+[eval] device=mps  weights=models/resnet50_best.pt
+              precision    recall  f1-score   support
+
+      unripe     1.0000    1.0000    1.0000        30
+        ripe     1.0000    1.0000    1.0000       109
+
+    accuracy                         1.0000       139
+   macro avg     1.0000    1.0000    1.0000       139
+weighted avg     1.0000    1.0000    1.0000       139
+
+Confusion matrix [rows=true, cols=pred]:
+[[ 30   0]
+ [  0 109]]
+
+[eval] mean inference: 13.55 ms (p95=14.93 ms)
+[eval] saved reports/resnet50_metrics.json

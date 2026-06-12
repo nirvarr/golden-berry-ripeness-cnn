@@ -1,0 +1,55 @@
+# PDFs, zips, backups, and LaTeX templates
+*.pdf
+*.zip
+backup_*/
+golden-berry-research-project-template-latex/
+golden-berry-research-project-template-latex 2/
+
+# Data and model artifacts
+data/raw/**
+data/interim/**
+data/processed/**
+data/external/**
+!data/**/.gitkeep
+models/**/*.pt
+models/**/*.pth
+reports/figures/*.png
+reports/figures/*.pdf
+!reports/figures/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# Environment
+.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Tests / tooling
+.pytest_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Experiment tracking
+runs/
+wandb/
+mlruns/

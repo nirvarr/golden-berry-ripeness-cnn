@@ -1,0 +1,35 @@
+{
+  "model": "resnet50",
+  "accuracy": 1.0,
+  "macro_f1": 1.0,
+  "per_class": {
+    "unripe": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "ripe": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      30,
+      0
+    ],
+    [
+      0,
+      109
+    ]
+  ],
+  "inference_ms": {
+    "mean": 17.090856096801087,
+    "p50": 16.17341605015099,
+    "p95": 24.15267470059916,
+    "p99": 32.92750206310302
+  },
+  "device": "mps",
+  "n_test": 139
+}
