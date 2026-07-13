@@ -1,0 +1,11 @@
+# LaTeX build artefacts (the PDF itself is kept, so the professor can read it
+# without a TeX installation).
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.spl
+*.fls
+*.fdb_latexmk
+.DS_Store

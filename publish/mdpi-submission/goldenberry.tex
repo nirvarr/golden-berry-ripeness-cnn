@@ -1,0 +1,1072 @@
+%=================================================================
+%  Ripeness Classification of Golden Berry (Physalis peruviana)
+%  Using Convolutional Neural Networks
+%
+%  Formatted for MDPI *Processes* using the official MDPI LaTeX class,
+%  following the structure of:
+%    De-la-Torre, M. et al. "Multivariate Analysis and Machine Learning
+%    for Ripeness Classification of Cape Gooseberry Fruits."
+%    Processes 2019, 7, 928.  doi:10.3390/pr7120928
+%
+%  BUILD:  pdflatex -> bibtex -> pdflatex -> pdflatex
+%  (Overleaf: set compiler to pdfLaTeX; it runs the sequence automatically.)
+%
+%  >>> BEFORE SUBMISSION, CONFIRM THE ITEMS MARKED  % TODO:  <<<
+%=================================================================
+\documentclass[processes,article,submit,moreauthors,pdftex]{Definitions/mdpi}
+
+% The class option "submit" prints line numbers for review and hides the
+% journal logo. The Editorial Office changes it to "accept" on acceptance.
+
+\firstpage{1}
+\makeatletter
+\setcounter{page}{\@firstpage}
+\makeatother
+\pubvolume{xx}
+\issuenum{1}
+\articlenumber{0}
+\pubyear{2026}
+\copyrightyear{2026}
+\history{Received: date; Accepted: date; Published: date}
+
+% The bundled mdpi.cls (2020) predates the Data Availability Statement, which
+% MDPI now requires. Define it only if the class does not already provide it,
+% so this file also compiles against a newer class without change.
+\makeatletter
+\@ifundefined{dataavailability}{%
+  \newcommand{\dataavailability}[1]{%
+    \vspace{6pt}\noindent\textbf{Data Availability Statement:} #1\par}%
+}{}
+\makeatother
+
+%=================================================================
+% Title
+\Title{Ripeness Classification of Golden Berry (\textit{Physalis peruviana})
+Using Convolutional Neural Networks: A Joint Accuracy and Inference-Latency
+Benchmark}
+
+% TODO: Insert real ORCID iDs, or delete the \orcidA{} / \orcidB{} commands.
+\newcommand{\orcidauthorA}{0000-0000-0000-0000}
+\newcommand{\orcidauthorB}{0000-0000-0000-0000}
+
+% TODO: Confirm authorship order and the corresponding author with your
+% supervisor before submitting.
+\Author{Nirvar Roy Vaskar $^{1,}$*\orcidA{} and Norjihan Abdul Ghani $^{1}$\orcidB{}}
+
+\AuthorNames{Nirvar Roy Vaskar and Norjihan Abdul Ghani}
+
+\address{%
+$^{1}$ \quad Faculty of Computer Science and Information Technology,
+Universiti Malaya, 50603 Kuala Lumpur, Malaysia;
+norjihan@um.edu.my (N.A.G.)}
+
+% TODO: Confirm the corresponding author's e-mail address.
+\corres{Correspondence: leetmongers@gmail.com}
+
+% Abstract: MDPI asks for a single paragraph of ~200 words, structured as
+% Background / Methods / Results / Conclusions but without headings.
+\abstract{Golden berry (\textit{Physalis peruviana}), also known as Cape
+gooseberry, accumulates the steroidal glycoalkaloid solanine in its unripe,
+green stage, so the boundary between unripe and ripe fruit is a food-safety
+threshold rather than a matter of consumer preference. Prior automated sorting
+work on this species reduces each fruit to the mean value of nine colour
+channels and applies classical classifiers, discarding spatial structure and
+requiring an explicit colour-space selection step. This paper instead learns
+the ripeness cue directly from pixels. A purpose-built dataset of 917 images
+was assembled by web acquisition, perceptual-hash deduplication and manual
+labelling, and partitioned into stratified 70:15:15 splits. Three
+convolutional neural networks spanning the accuracy/efficiency spectrum---a
+fine-tuned ResNet50 (23.51 M parameters), a fine-tuned MobileNetV2 (2.23 M)
+and a from-scratch four-block custom CNN (0.24 M)---were trained under an
+identical protocol and evaluated across three independent random seeds.
+ResNet50 achieved the highest median test accuracy (99.3\%, reaching 100\% on
+one seed), followed by MobileNetV2 (98.6\%) and the custom CNN (97.1\%).
+Recall on the safety-critical unripe class held at a median of 100\% for all
+three models. Median per-image latency on a consumer GPU was 2.64 ms for the
+custom CNN, 12.25 ms for MobileNetV2 and 15.39 ms for ResNet50; on a single
+CPU core every model exceeded 17 fps. The results show that the ripe/unripe
+decision is learnable from raw colour images without colour-space engineering,
+and is fast enough for commercial sorting-line throughput on commodity
+hardware.}
+
+\keyword{Cape gooseberry; golden berry; \textit{Physalis peruviana}; ripeness
+classification; convolutional neural network; transfer learning; food safety;
+inference latency}
+
+\begin{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Introduction}
+
+Golden berry (\textit{Physalis peruviana}), marketed in the Andean export
+trade as Cape gooseberry or \textit{uchuva}, is a Solanaceae fruit valued for
+its high vitamin~C, carotenoid and polyphenol content~\cite{karaca2024}.
+Originally domesticated in the Andes, it is now grown commercially in
+Colombia, Peru, South Africa, Kenya and parts of Southeast Asia, and the
+papery calyx that encloses the fruit extends shelf life enough to make the
+species attractive to high-value export channels. Because those channels are
+quality-segmented, price is sensitive to visual grade and to consistency
+between consignments, and a single mis-graded consignment can be rejected in
+its entirety at the destination market.
+
+The same Solanaceae lineage that gives the fruit its nutritional profile also
+gives the unripe fruit a liability. Steroidal glycoalkaloids---principally
+solanine and $\alpha$-chaconine---accumulate in green, immature Solanaceae
+tissue as a chemical defence and decline as the fruit ripens. Their toxic
+action is associated with cholinesterase inhibition and cell-membrane
+disruption, producing symptoms that range from nausea and abdominal cramps to
+neurological disturbance at higher doses~\cite{karaca2024}. Because the toxin
+concentrates precisely in the green stage, the green-to-orange colour
+transition coincides with a food-safety threshold: an unripe fruit graded as
+ripe is a direct route of consumer exposure. Sorting is nevertheless still
+performed largely by human visual inspection, which is labour-intensive,
+throughput-limited, subjective, and leaves no auditable decision
+record~\cite{kamilaris2018,zhang2014}.
+
+Automated sorting for this species has been addressed before. Castro et
+al.~\cite{castro2019} and De-la-Torre et al.~\cite{delatorre2019,delatorre2019b}
+built a conveyor-belt vision rig, segmented each fruit, and represented it by
+the mean of nine colour channels---RGB, HSV and L*a*b* concatenated into a
+single nine-dimensional vector---before applying classical classifiers
+(artificial neural networks, support vector machines, decision trees and
+$k$-nearest neighbours) to a seven-level ripeness scale. That line of work
+established two things: that the task is tractable, and that the choice and
+combination of colour channels materially affects which classifier performs
+best, since the colour spaces are equivalent only up to a transformation and
+the pixel distributions differ between them. The best reported configuration,
+a seven-dimensional PCA feature space with an SVM classifier, reached an
+F-measure of approximately 72\% on the seven-class
+problem~\cite{delatorre2019}.
+
+The nine-channel-mean representation is, however, a strong information
+bottleneck. Averaging each channel over the fruit region discards all spatial
+and textural structure---the calyx, the gradient between the shoulder and the
+blossom end, specular highlights---and retains only a single colour centroid
+per fruit. It also forces an explicit feature-engineering question (which
+colour space, how many channels, selected or extracted how?) that must be
+re-answered whenever the camera, illumination or cultivar changes.
+Convolutional neural networks (CNNs) sidestep both problems: they learn a
+hierarchical representation directly from raw pixels, and the colour-space
+selection question largely dissolves because the first convolutional layer
+learns its own linear recombination of the RGB
+channels~\cite{krizhevsky2012,he2016}. CNNs have been applied to ripeness in
+adjacent crops---banana, tomato, pineapple, grape and avocado---with reported
+accuracies between roughly 79\% and
+100\%~\cite{chuquimarca2023,huang2020,chaikaew2019,kangune2019,wibowo2024,liandaputra2024,geerthik2024}.
+
+Despite this, the golden berry has attracted almost no attention in the deep
+learning literature. The one CNN study on the species that we are aware
+of~\cite{taquilavelasquez2024} targets a coarse \emph{good\,/\,no-good}
+quality label, which conflates ripeness with bruising and mould, rather than
+the safety-relevant ripe/unripe boundary; it reports no inference-speed
+measurement, so its deployability cannot be assessed. More generally, much of
+the fruit-ripeness literature reports headline accuracy alone, leaving a
+practitioner unable to judge whether a model is simultaneously \emph{safe
+enough} (does it let toxic fruit through?) and \emph{fast enough} (can it keep
+up with the line?) to deploy.
+
+This paper addresses that gap. Its contributions are:
+
+\begin{enumerate}[leftmargin=*,labelsep=4.9mm]
+\item A purpose-built, deduplicated and manually labelled dataset of 917
+      golden-berry images annotated for the food-safety-relevant ripe/unripe
+      distinction, addressing the absence of any public dataset for this
+      species and task.
+\item A controlled comparison of three CNN architectures spanning two orders
+      of magnitude in parameter count---ResNet50, MobileNetV2 and a
+      from-scratch custom CNN---trained on identical splits, with identical
+      preprocessing and optimisation, and repeated over three random seeds so
+      that stability is measured rather than assumed.
+\item A joint accuracy-and-latency benchmark on commodity hardware (a single
+      CPU core and a consumer GPU), which reframes model selection as the
+      operational trade-off it actually is for a packhouse, and which is
+      absent from the prior golden-berry literature.
+\item An explicit treatment of \emph{error direction}: because the two
+      possible errors have asymmetric consequences, we report the recall of
+      the minority unripe class as the primary safety metric alongside overall
+      accuracy.
+\end{enumerate}
+
+The remainder of the paper is organised as follows. Section~\ref{sec:ripeness}
+reviews ripeness classification, covering both the colour-space/classical-ML
+tradition and the CNN literature, and positions the present study against the
+prior Cape gooseberry work. Section~\ref{sec:methods} describes the dataset,
+architectures, training protocol and evaluation methodology.
+Section~\ref{sec:results} reports and discusses the experimental results.
+Section~\ref{sec:conclusions} concludes and outlines future work.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Ripeness Classification}
+\label{sec:ripeness}
+
+\subsection{Colour Spaces and Classical Classifiers}
+
+The dominant tradition in automated fruit sorting represents a fruit by
+summary statistics of its colour and applies a classical classifier in that
+low-dimensional feature space. The most common representation is RGB, followed
+by L*a*b* and HSV~\cite{zhang2014}. L*a*b* is often preferred in food
+engineering because it is approximately perceptually uniform, meaning that
+equal numerical changes correspond to approximately equal perceived colour
+changes. Because the spaces are equivalent up to a transformation, the choice
+between them is not a question of information content but of how conveniently
+the class boundary is expressed in the resulting coordinates---which is why
+different classifiers favour different spaces on the same
+data~\cite{castro2019,delatorre2019}.
+
+Table~\ref{tab:literature} summarises representative colour-space and
+classifier combinations reported for fruit ripeness, together with more recent
+CNN-based results. Two observations follow. First, the classical approaches
+cluster in the 80--100\% range but almost always on tasks with few classes and
+tightly controlled acquisition. Second, the reported accuracies are not
+mutually comparable: they rest on different fruits, different numbers of
+ripeness levels, different dataset sizes and different acquisition rigs. The
+table should therefore be read as a map of the design space, not as a
+leaderboard.
+
+\begin{table}[H]
+\caption{Representative approaches to fruit-ripeness classification. ANN
+= artificial neural network; SVM = support vector machine; DT = decision tree;
+KNN = $k$-nearest neighbours; LDA = linear discriminant analysis; CNN =
+convolutional neural network; TL = transfer learning. \textbf{The reported
+accuracies are not comparable across rows}: the fruit, the number of ripeness
+levels, the dataset size and the acquisition conditions all differ. The table
+maps the design space; it is not a leaderboard.}
+\label{tab:literature}
+\centering
+\small
+\begin{tabular}{llccc}
+\toprule
+\textbf{Fruit} & \textbf{Representation} & \textbf{Method} & \textbf{Levels} & \textbf{Acc. (\%)} \\
+\midrule
+\multicolumn{5}{l}{\textit{Channel-mean features with classical classifiers}\,$^{a}$} \\
+Banana          & L*a*b* means           & LDA            & 3 & 98.0 \\
+Tomato          & HSV means              & SVM            & 5 & 90.8 \\
+Oil palm        & L*a*b* means           & ANN            & 3 & 91.7 \\
+Cape gooseberry & RGB+HSV+L*a*b* means   & ANN/DT/SVM/KNN & 7 & 93.0~\cite{castro2019} \\
+Cape gooseberry & 7-D PCA of 9 channels  & SVM            & 7 & 72.0\,$^{b}$~\cite{delatorre2019} \\
+\midrule
+\multicolumn{5}{l}{\textit{Convolutional neural networks on raw pixels}} \\
+Pineapple       & Raw pixels & MobileNet (TL)          & 3 & 98.4~\cite{chaikaew2019} \\
+Tomato          & Raw pixels & Mask R-CNN + fuzzy      & 4 & 96.1~\cite{huang2020} \\
+Pineapple       & Raw pixels & MobileNetV2 (TL)        & 4 & 93.0~\cite{liandaputra2024} \\
+Banana          & Raw pixels & Custom CNN + TL         & 4 & 91.7~\cite{chuquimarca2023} \\
+Avocado         & Raw pixels & Custom CNN              & 3 & 90.0~\cite{wibowo2024} \\
+Grape           & CNN features & CNN + SVM             & 2 & 79.5~\cite{kangune2019} \\
+Golden berry    & Raw pixels & GoogLeNet (TL)          & 2\,$^{c}$ & 100\,$^{d}$~\cite{taquilavelasquez2024} \\
+\midrule
+\textbf{Golden berry} & \textbf{Raw pixels} & \textbf{ResNet50 (TL)} & \textbf{2} & \textbf{99.3}\,$^{e}$ \textbf{(this work)} \\
+\bottomrule
+\end{tabular}
+
+\vspace{4pt}
+\raggedright\footnotesize
+$^{a}$ Rows without an individual citation are reproduced from the literature
+compilation of De-la-Torre et al.~\cite{delatorre2019} (their Table 1), where
+the primary sources are listed.
+$^{b}$ F-measure on a seven-level scale, not accuracy.
+$^{c}$ A \emph{good\,/\,no-good} quality label, which conflates ripeness with
+bruising and mould; not a ripeness scale.
+$^{d}$ Validation accuracy on 241 images; no held-out test set was reported.
+$^{e}$ Median held-out test accuracy over three independent seeds.
+\end{table}
+
+\subsection{Convolutional Neural Networks}
+
+A CNN learns a stack of convolutional filters directly from labelled examples,
+so the features are induced from data rather than hand-designed. Low layers
+learn edge and colour-opponent responses; deeper layers compose these into
+progressively more abstract parts~\cite{krizhevsky2012}. Two properties matter
+for the present task. First, the first convolutional layer applies learned
+linear combinations of the R, G and B inputs, which means the network can in
+principle synthesise whichever colour-opponent axes the task needs---rendering
+the explicit colour-space selection of~\cite{delatorre2019,delatorre2019b}
+unnecessary rather than merely inconvenient. Second, convolution preserves
+spatial structure, so a CNN can exploit the layout of colour across the fruit
+and calyx, information that a channel-mean representation destroys by
+construction.
+
+The main obstacle to training a CNN on an agricultural dataset is data volume.
+Transfer learning mitigates it: a network is pretrained on a large generic
+corpus such as ImageNet~\cite{russakovsky2015} and its weights are then
+fine-tuned on the small target dataset~\cite{pan2010}. Because the low-level
+features (edges, colour blobs, textures) are largely task-independent, the
+fine-tuning problem starts from a far better initialisation than random.
+We use two ImageNet-pretrained backbones. ResNet50~\cite{he2016} introduces
+residual (skip) connections that allow gradients to bypass layers, making very
+deep networks trainable. MobileNetV2~\cite{sandler2018} replaces standard
+convolutions with depthwise-separable convolutions and inverted residual
+bottlenecks, cutting the multiply--accumulate count sharply and targeting
+mobile deployment. As a lower bound on capacity we also train a small
+four-block CNN from scratch.
+
+\subsection{Prior Work on Cape Gooseberry and the Research Gap}
+\label{sec:gap}
+
+Three studies address this species directly. Castro et al.~\cite{castro2019}
+captured fruits on a conveyor belt under controlled illumination, had five
+experts label them against the seven-level visual scale of
+Fischer et al.~\cite{fischer2005}, and compared ANN, DT, SVM and KNN across
+RGB, HSV and L*a*b*, reporting up to 93.0\% accuracy.
+De-la-Torre et al.~\cite{delatorre2019b} and, in extended form,
+\cite{delatorre2019} kept that acquisition rig and asked a sharper question:
+given the nine concatenated channel means, which multivariate technique yields
+the feature subspace that best supports classification? They compared PCA,
+LDA, ICA, ECFS and MCFS, and found that a seven-dimensional PCA space with an
+SVM classifier gave the best F-measure (approximately 72\%), while noting that
+selection methods reach comparable accuracy at lower computational cost.
+
+Two aspects of that work should be stated plainly, because they bear on how
+the present results may and may not be compared with it. Its acquisition is
+\emph{better} than ours---a fixed camera, controlled illumination, matte
+backgrounds and five independent expert annotators---and its label space is
+\emph{finer}, seven ordinal ripeness levels against our two. A seven-class
+F-measure of 72\% and a binary accuracy of 99\% are therefore not
+commensurable quantities, and we do not claim to have improved on their
+result. What we claim is different and narrower: that for the specific
+\emph{binary, safety-relevant} decision, the channel-mean bottleneck is
+unnecessary, a CNN can recover the decision from raw pixels without any
+colour-space engineering, and it can do so fast enough to run on a line.
+
+The remaining golden-berry CNN study~\cite{taquilavelasquez2024} reports 100\%
+validation accuracy on 241 images using GoogLeNet, but targets a
+\emph{good\,/\,no-good} quality label rather than ripeness, evaluates on a
+validation split rather than a held-out test set, and provides no timing
+figures.
+
+The gap this paper addresses is thus threefold: no public dataset exists for
+golden-berry \emph{ripeness}; no study has applied a CNN to the
+solanine-relevant ripe/unripe boundary on this species with a held-out test
+set; and no study on this species reports inference latency, without which
+deployability is unknown.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Materials and Methods}
+\label{sec:methods}
+
+The overall experimental process is shown in Figure~\ref{fig:flow}. Images are
+acquired (step 1), deduplicated by perceptual hashing (step 2) and manually
+labelled (step 3); the labelled set is partitioned by stratified sampling
+(step 4); three CNNs are trained under an identical protocol (step 5); and the
+retained checkpoints are evaluated on the held-out test set for both
+classification quality and per-image latency (step 6). The whole cycle is
+repeated for three random seeds.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/research_flow.png}
+\caption{Experimental process, from image acquisition through deduplication,
+labelling and stratified partitioning to multi-architecture training and joint
+accuracy/latency evaluation.}
+\label{fig:flow}
+\end{figure}
+
+\subsection{Dataset Construction}
+
+\subsubsection{Image Acquisition}
+
+Because no public dataset of labelled golden-berry ripeness images exists
+(Section~\ref{sec:gap}), images were collected from public web sources with
+the \texttt{icrawler} library, which issues programmatic queries to the Google
+Images and Bing Images search engines. Each engine was queried with a panel of
+six English and Spanish prompts (for example \emph{golden berry ripe},
+\emph{cape gooseberry close up}, \emph{aguaymanto verde}), capped at 200
+results per query. The raw download yielded approximately 2400 candidate
+images.
+
+This strategy differs fundamentally from the conveyor-belt rig
+of~\cite{castro2019,delatorre2019} and the difference cuts both ways. Web
+acquisition was chosen for tractability under the equipment and time budget of
+the project, and it delivers greater variation in cultivar, viewpoint,
+background and illumination than a single fixed rig would. But it also
+introduces stock-photography conventions, watermarks and an unknown
+cultivar mix, and it cannot reproduce the motion blur, occlusion and
+constrained geometry of a real sorting line. We treat this as the principal
+limitation of the study and return to it in Section~\ref{sec:limitations}.
+
+\subsubsection{Perceptual-Hash Deduplication}
+
+Search engines return many near-duplicates: the same source photograph
+re-uploaded, rescaled or recompressed by different sites. A near-duplicate
+that straddles the train/test boundary leaks training data into the test set
+and inflates the apparent accuracy. Every candidate was therefore hashed with
+the perceptual hash (pHash) algorithm of the \texttt{imagehash} library, and
+any image whose Hamming distance to a previously accepted hash fell below a
+conservative threshold was discarded. Deduplication was performed
+\emph{before} labelling and before the split, so that no near-duplicate pair
+can span two splits.
+
+\subsubsection{Labelling Protocol}
+
+Surviving candidates were labelled through a purpose-built graphical interface
+with a four-key protocol: \texttt{r} (ripe), \texttt{u} (unripe), \texttt{s}
+(skip) and \texttt{q} (quit). The rule was visual and deliberately
+conservative:
+
+\begin{itemize}[leftmargin=*,labelsep=5.8mm]
+\item \textbf{Ripe.} The fruit body is predominantly orange or yellow-orange,
+      with the calyx open, removed, or translucent enough that clearly orange
+      colouration is visible behind it.
+\item \textbf{Unripe.} The fruit body or its enclosing calyx is predominantly
+      green. \emph{Transitional yellow-green specimens were labelled unripe},
+      biasing the training signal towards the food-safe direction.
+\item \textbf{Skip.} The image does not depict a golden berry, depicts another
+      \textit{Physalis} species, or is obscured by heavy text or watermarking.
+\end{itemize}
+
+The conservative treatment of transitional fruit is a deliberate design choice
+rather than an annotation convenience: since the cost of a false "ripe" is a
+food-safety event and the cost of a false "unripe" is a small yield loss, the
+label boundary is placed to favour the cheaper error.
+
+Labelling was performed by a single annotator. This is a methodological
+weakness relative to the five-expert protocol of~\cite{castro2019}: for the
+strongly bimodal binary boundary the rule is close to deterministic, but
+inter-annotator agreement was not quantified, and we record this in
+Section~\ref{sec:limitations}.
+
+\subsubsection{Dataset Partitioning}
+
+The labelled set was partitioned into training, validation and test sets in a
+70:15:15 ratio by stratified random sampling, preserving the class proportion
+in each split. The partition is seeded deterministically and written to
+plain-text manifests, so any reported number can be regenerated. For the
+stability analysis the entire split--train--evaluate cycle is repeated with
+seeds $\{42, 7, 13\}$, each producing a fresh stratified partition rather than
+merely a fresh weight initialisation---so the reported spread captures
+partition sensitivity, not just optimisation noise.
+
+\subsection{Preprocessing and Augmentation}
+
+All images are converted to RGB, resized so that the short side is 256 pixels,
+centre-cropped to $224 \times 224$, and normalised with the ImageNet channel
+statistics (mean $[0.485, 0.456, 0.406]$, standard deviation
+$[0.229, 0.224, 0.225]$). This geometry and normalisation match the conditions
+under which the backbones were pretrained, so the transferred features operate
+at the spatial scale and input distribution they expect.
+
+At training time only, images are additionally subjected to random horizontal
+flips, rotations of up to $\pm 15^{\circ}$, and colour jitter on brightness,
+contrast and saturation (each bounded at $\pm 0.2$). The augmentation set is
+deliberately conservative for a colour-driven task: flips and small rotations
+introduce pose variation the fruit genuinely exhibits, while the jitter bound
+is chosen to improve robustness to white-balance and illumination variation
+\emph{without} pushing a green fruit across the perceptual boundary into
+orange, which would corrupt the label~\cite{shorten2019}. No augmentation is
+applied at validation or test time, since those splits must measure
+performance on unperturbed images.
+
+\subsection{CNN Architectures}
+
+Three architectures were compared, chosen to span two orders of magnitude in
+capacity. Their parameter counts, given in Table~\ref{tab:arch}, are those of
+the fine-tuned two-class models, not of the original 1000-way ImageNet
+networks.
+
+\begin{table}[H]
+\caption{The three architectures compared. Parameter counts are for the
+two-class models actually trained, after the ImageNet classification head has
+been replaced.}
+\label{tab:arch}
+\centering
+\begin{tabular}{lccl}
+\toprule
+\textbf{Model} & \textbf{Parameters} & \textbf{Pretrained} & \textbf{Head replacement} \\
+\midrule
+ResNet50      & 23,512,130 & ImageNet-1k & \texttt{fc} $\rightarrow$ 2-way linear \\
+MobileNetV2   &  2,226,434 & ImageNet-1k & \texttt{classifier[1]} $\rightarrow$ 2-way linear \\
+Custom CNN    &    241,090 & None (scratch) & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{ResNet50}~\cite{he2016} is a 50-layer residual network. Its 1000-way
+head is replaced by a two-way linear layer and the whole network is fine-tuned
+end-to-end. \textbf{MobileNetV2}~\cite{sandler2018} is a depthwise-separable
+architecture designed for mobile inference; its final classifier layer is
+likewise replaced and the network fine-tuned end-to-end. Both use the default
+ImageNet-V1 weights from the \texttt{torchvision} model zoo.
+
+The \textbf{custom CNN} is a four-block network trained from scratch, detailed
+in Table~\ref{tab:customcnn} and drawn in Figure~\ref{fig:arch}. Each block
+applies a $3\times3$ convolution (stride 1, padding 1) followed by a ReLU
+activation~\cite{nair2010} and $2\times2$ max pooling~\cite{scherer2010}, with
+channel widths $32 \rightarrow 64 \rightarrow 128 \rightarrow 128$. The fourth
+block ends in global adaptive average pooling, collapsing the feature map to a
+128-vector, which passes through dropout ($p = 0.3$)~\cite{srivastava2014} and
+a single linear layer to two logits. Its purpose is to establish how much of
+the task is recoverable without any pretraining and at a parameter budget two
+orders of magnitude below ResNet50---and, because it is the fastest of the
+three, to anchor the latency comparison.
+
+\begin{table}[H]
+\caption{Custom CNN architecture. Input is a $224 \times 224 \times 3$ RGB
+image; all convolutions use $3\times3$ kernels with stride 1 and padding 1.}
+\label{tab:customcnn}
+\centering
+\begin{tabular}{lll}
+\toprule
+\textbf{Layer} & \textbf{Configuration} & \textbf{Output shape} \\
+\midrule
+Input                            & RGB image                                    & $224 \times 224 \times 3$   \\
+Conv + ReLU + MaxPool(2)         & 32 filters                                   & $112 \times 112 \times 32$  \\
+Conv + ReLU + MaxPool(2)         & 64 filters                                   & $56 \times 56 \times 64$    \\
+Conv + ReLU + MaxPool(2)         & 128 filters                                  & $28 \times 28 \times 128$   \\
+Conv + ReLU + AdaptiveAvgPool    & 128 filters $\rightarrow 1\!\times\!1$       & $1 \times 1 \times 128$     \\
+Flatten                          & ---                                          & 128                         \\
+Dropout                          & $p = 0.3$                                    & 128                         \\
+Linear                           & 2 units                                      & 2                           \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/custom_cnn_architecture.png}
+\caption{Custom CNN architecture. Four $3\times3$ convolutional blocks with
+channel widths $32\rightarrow64\rightarrow128\rightarrow128$, each followed by
+ReLU and $2\times2$ max pooling; the fourth block ends in global adaptive
+average pooling. The tensor shape beneath each block shows the spatial
+resolution halving as the channel depth grows.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Training Configuration}
+
+All three architectures were trained under an identical protocol, so that any
+difference in test performance is attributable to the architecture rather than
+to the optimisation regime. The optimiser was Adam~\cite{kingma2015} with an
+initial learning rate of $10^{-3}$; the mini-batch size was 32; and training
+ran for at most 30 epochs. A \texttt{ReduceLROnPlateau} scheduler monitored
+validation accuracy (mode \emph{max}, patience 2, factor 0.5), halving the
+learning rate whenever validation accuracy stalled. Model selection also used
+validation accuracy: weights were checkpointed at each new best value, and
+early stopping terminated training after five epochs without improvement. The
+retained model for each architecture is therefore the highest-validation-accuracy
+checkpoint, never a later, over-fitted epoch.
+
+To counteract the class imbalance (Section~\ref{sec:composition}), the loss was
+a class-weighted cross-entropy in which each class $c$ receives a weight
+inversely proportional to its training frequency,
+
+\begin{equation}
+w_c = \frac{N}{C \, n_c},
+\label{eq:weight}
+\end{equation}
+
+where $N$ is the number of training images, $C = 2$ the number of classes and
+$n_c$ the number of training images of class $c$. This raises the penalty for
+misclassifying the rarer unripe fruit, counteracting the majority-class bias
+that CNNs exhibit under unweighted cross-entropy as imbalance
+grows~\cite{buda2018,johnson2019}. Weighting was preferred to resampling
+because it leaves the data pipeline untouched and introduces no synthetic
+duplication of an already small minority class.
+
+\subsection{Performance Evaluation}
+
+Following~\cite{delatorre2019}, performance is derived from the confusion
+matrix. For each class $i$, the true positives ($TP_i$), false positives
+($FP_i$), true negatives ($TN_i$) and false negatives ($FN_i$) give the
+class-specific precision and recall of Equations~(\ref{eq:precision})
+and~(\ref{eq:recall}), and the F-measure of Equation~(\ref{eq:fmeasure}):
+
+\begin{equation}
+\mathrm{Precision}_i = \frac{TP_i}{TP_i + FP_i},
+\label{eq:precision}
+\end{equation}
+
+\begin{equation}
+\mathrm{Recall}_i = \frac{TP_i}{TP_i + FN_i},
+\label{eq:recall}
+\end{equation}
+
+\begin{equation}
+\text{F-measure}_i = \frac{2 \times \mathrm{Precision}_i \times \mathrm{Recall}_i}
+                          {\mathrm{Precision}_i + \mathrm{Recall}_i}.
+\label{eq:fmeasure}
+\end{equation}
+
+Overall accuracy is the proportion of correctly classified test images. The
+headline aggregate is the \emph{macro}-averaged F-measure, the unweighted mean
+of the two per-class F-measures,
+
+\begin{equation}
+\text{macro-F1} = \tfrac{1}{2}\left(\text{F-measure}_{\mathrm{unripe}}
+                                  + \text{F-measure}_{\mathrm{ripe}}\right).
+\label{eq:macrof1}
+\end{equation}
+
+Macro (rather than frequency-weighted) averaging is chosen deliberately, so
+that the minority unripe class contributes equally to the headline figure
+despite constituting only about 21\% of the data; a frequency-weighted average
+would let the abundant ripe class dominate and mask exactly the errors that
+matter~\cite{sokolova2009}.
+
+Of all these quantities, $\mathrm{Recall}_{\mathrm{unripe}}$ is treated as the
+\textbf{primary safety metric}. It is the proportion of genuinely unripe fruit
+that the system correctly withholds; its complement, the unripe false-negative
+count, is the direct measure of potential consumer exposure to solanine. An
+overall accuracy figure can look excellent while concealing a poor unripe
+recall, which is precisely the failure mode that matters here.
+
+\subsection{Inference-Time Measurement}
+
+Per-image latency is measured as wall-clock time from the start of the forward
+pass to the production of the class logits, at batch size 1 to emulate a
+fruit-by-fruit sorting line. It is measured on (i) a single CPU core and
+(ii) the integrated GPU of an Apple Silicon machine, exposed through PyTorch's
+Metal Performance Shaders (\texttt{mps}) backend. A warm-up forward pass
+precedes timing to absorb just-in-time compilation cost. On the GPU backend an
+explicit device synchronisation is issued after the forward pass before the
+timer is read: GPU kernels are dispatched asynchronously, so an unsynchronised
+timer would measure only kernel-launch latency rather than compute time. Mean
+and 50th, 95th and 99th percentile latencies are recorded.
+
+Both benchmarks run on the same consumer device. This is deliberate: it keeps
+the comparison representative of the commodity hardware a smallholder
+cooperative might realistically deploy, rather than of data-centre
+accelerators.
+
+\subsection{Implementation Environment}
+
+Experiments were implemented in Python 3.10 with PyTorch ($\geq$ 2.1) and
+torchvision ($\geq$ 0.16)~\cite{paszke2019}, which supplied both the training
+primitives and the pretrained backbones. Image handling used Pillow; web
+acquisition \texttt{icrawler}; deduplication \texttt{ImageHash}; metrics and
+stratified splitting scikit-learn; and figures matplotlib and seaborn. The
+software stack is pinned in an \texttt{environment.yml} specification, and the
+full pipeline---data preparation, training, evaluation and figure
+generation---is reproducible from a single \texttt{Makefile} target.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Results and Discussion}
+\label{sec:results}
+
+\subsection{Dataset Composition}
+\label{sec:composition}
+
+After acquisition, deduplication and labelling, the curated dataset comprises
+917 images: 196 unripe and 721 ripe. Table~\ref{tab:split} gives the
+composition of the stratified 70:15:15 partition, and
+Figure~\ref{fig:balance} shows it graphically.
+
+\begin{table}[H]
+\caption{Dataset composition (number of images per split, seed 42).}
+\label{tab:split}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Class} & \textbf{Train} & \textbf{Validation} & \textbf{Test} & \textbf{Total} \\
+\midrule
+Unripe & 137 &  29 &  30 & 196 \\
+Ripe   & 504 & 108 & 109 & 721 \\
+\midrule
+Total  & 641 & 137 & 139 & 917 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/class_balance.png}
+\caption{Class balance per split. Ripe images outnumber unripe by roughly
+$3.7\times$.}
+\label{fig:balance}
+\end{figure}
+
+The $\approx 3.7\!:\!1$ skew is an artefact of the acquisition channel, not a
+biological prior: ripe golden berries are the commercially promoted stage and
+are correspondingly over-represented in stock photography. Because the
+minority class is the safety-critical one, this imbalance is the reason for
+both the class-weighted loss (Equation~\ref{eq:weight}) and the decision to
+report per-class recall rather than accuracy alone.
+
+\subsection{Training Behaviour}
+
+All three architectures converged within the 30-epoch budget, and early
+stopping fired in every run. Figure~\ref{fig:curves} shows the per-epoch loss
+and accuracy curves for seed 42.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/training_curves_resnet50.png}\\[4pt]
+\includegraphics[width=0.92\linewidth]{figures/training_curves_mobilenet_v2.png}\\[4pt]
+\includegraphics[width=0.92\linewidth]{figures/training_curves_custom_cnn.png}
+\caption{Training and validation curves (seed 42) for ResNet50 (\textbf{top}),
+MobileNetV2 (\textbf{middle}) and the custom CNN (\textbf{bottom}).}
+\label{fig:curves}
+\end{figure}
+
+ResNet50 reached 100\% validation accuracy by epoch 5 and stopped once the
+metric stagnated. MobileNetV2 showed a single-epoch instability at epoch 3
+(validation loss rising from 0.092 to 0.238) but recovered, settling at its
+lowest validation loss (0.020) and a best validation accuracy of 98.5\%. The
+custom CNN was more erratic early (validation accuracy dipping to 93.4\% at
+epoch 4) before stabilising at 98.5\% from epoch 5.
+
+Three features are worth noting. First, the train--validation gap stayed small
+for all three models, with none of the sustained divergence that signals
+over-fitting---consistent with the combined effect of augmentation and early
+stopping. Second, the pretrained backbones converged markedly faster than the
+from-scratch network, which is the expected signature of transfer learning: an
+ImageNet-initialised extractor begins from a far more useful representation
+than a randomly initialised one. Third, the early instability of the two
+non-ResNet models, both of which recovered after the scheduler annealed the
+rate, suggests the initial learning rate was slightly aggressive, and
+vindicates the use of an adaptive schedule over a fixed one.
+
+\subsection{Classification Performance}
+
+Table~\ref{tab:metrics} reports the held-out test-set results for seed 42.
+
+\begin{table}[H]
+\caption{Test-set classification performance (seed 42, $n_{\text{test}} = 139$).
+Per-class figures are given as unripe\,/\,ripe. The unripe recall column is the
+primary safety metric.}
+\label{tab:metrics}
+\centering
+\small
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{Accuracy} & \textbf{Macro F1} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} \\
+               &                   &                   & (unripe / ripe)    & (unripe / ripe) & (unripe / ripe) \\
+\midrule
+ResNet50 (TL)    & \textbf{99.3\%} & \textbf{0.989} & 0.968 / 1.000 & \textbf{1.000} / 0.991 & 0.984 / 0.995 \\
+MobileNetV2 (TL) & 98.6\%          & 0.978          & 1.000 / 0.982 & 0.933 / 1.000          & 0.966 / 0.991 \\
+Custom CNN       & 96.4\%          & 0.949          & 0.879 / 0.991 & 0.967 / 0.963          & 0.921 / 0.977 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+ResNet50 leads with 99.3\% accuracy---a single error in 139 test
+images---followed by MobileNetV2 at 98.6\% (two errors) and the custom CNN at
+96.4\% (five errors).
+
+That the custom CNN, with 0.24 M parameters, comes within roughly three
+percentage points of a 23.5 M-parameter backbone is informative rather than
+paradoxical. It indicates that the binary ripe/unripe decision on this dataset
+occupies a small fraction of the hypothesis space that ImageNet-scale
+pretraining buys, which is consistent with the dominance of a single strong
+colour cue. The transfer-learned backbones gain a real but modest edge---on
+the order of a few test images---because there is little headroom left to
+recover.
+
+\subsection{Error Direction and Food Safety}
+
+Accuracy alone is a poor guide here, because the two error types have
+asymmetric costs. Figure~\ref{fig:cm} gives the confusion matrices.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.32\linewidth]{figures/confusion_matrix_resnet50.png}\hfill
+\includegraphics[width=0.32\linewidth]{figures/confusion_matrix_mobilenet_v2.png}\hfill
+\includegraphics[width=0.32\linewidth]{figures/confusion_matrix_custom_cnn.png}
+\caption{Test-set confusion matrices (seed 42): ResNet50 (\textbf{left}),
+MobileNetV2 (\textbf{centre}), custom CNN (\textbf{right}). Rows are true
+classes, columns predicted. The upper-right cell (true unripe, predicted ripe)
+is the food-safety-critical false negative.}
+\label{fig:cm}
+\end{figure}
+
+The \emph{direction} of the errors matters as much as their number. ResNet50's
+lone mistake is a ripe fruit predicted unripe: the operationally safe
+direction, which diverts one edible fruit but lets no toxic fruit through, and
+which gives it a perfect 100\% unripe recall. Four of the custom CNN's five
+errors fall in the same safe direction. MobileNetV2 is the exception: both of
+its errors are unripe fruits predicted ripe---the unsafe direction---which is
+why its unripe recall (93.3\%) is the lowest of the three despite an overall
+accuracy a full percentage point above the custom CNN's.
+
+This inverts the ranking a practitioner would draw from the accuracy column
+alone. On this split, the second-best and third-best models by accuracy are
+the \emph{safest} two by unripe recall, and the model in the middle is the only
+one that would have shipped toxic fruit. A packhouse operator should therefore
+treat the unripe false-negative count, not headline accuracy, as the deciding
+figure---which is the concrete practical reason for foregrounding
+$\mathrm{Recall}_{\mathrm{unripe}}$ as the primary metric. It also retrospectively
+justifies the conservative labelling rule of Section~\ref{sec:methods}, which
+assigns ambiguous yellow-green specimens to the unripe class and so biases the
+learned boundary towards the cheaper error.
+
+\subsection{Inference Speed}
+
+Table~\ref{tab:latency} reports per-image latency at batch size 1 on both
+devices, with the implied maximum throughput. Figure~\ref{fig:latency} plots
+the GPU measurements on a log scale.
+
+\begin{table}[H]
+\caption{Per-image inference latency (batch size 1) and implied throughput.
+Latencies in milliseconds, given as mean\,/\,$p_{95}$. MPS denotes the Apple
+Silicon integrated GPU; CPU figures are single-core.}
+\label{tab:latency}
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} & \textbf{CPU mean\,/\,$p_{95}$} & \textbf{MPS mean\,/\,$p_{95}$}
+               & \textbf{Throughput (CPU)} & \textbf{Throughput (MPS)} \\
+\midrule
+ResNet50    & 44.00 / 51.45 & 15.39 / 17.54 & 22.7 fps  & 65.0 fps  \\
+MobileNetV2 & 56.18 / 64.60 & 12.25 / 13.11 & 17.8 fps  & 81.6 fps  \\
+Custom CNN  & \textbf{9.94} / 12.77 & \textbf{2.64} / 3.02 & \textbf{100.6 fps} & \textbf{378.2 fps} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.65\linewidth]{figures/inference_latency.png}
+\caption{Mean per-image inference latency on the Apple Silicon GPU (MPS
+backend), log scale. All timings include an explicit device synchronisation
+after the forward pass.}
+\label{fig:latency}
+\end{figure}
+
+Commercial fruit-sorting lines typically present individual fruits to the
+inspection station at 10--30 fps. \emph{Every model in this study clears the
+lower end of that range on a single CPU core}, and all clear it comfortably on
+the GPU. The custom CNN is 4--6$\times$ faster than either backbone on both
+devices and exceeds 370 fps on the GPU, leaving an order of magnitude of
+headroom that a deployment could spend on colour-constancy correction,
+multi-view fusion or per-fruit temporal aggregation across frames without
+breaching the line rate.
+
+Two finer observations follow. First, MobileNetV2 is counter-intuitively
+\emph{slower} than ResNet50 on CPU (56.18 ms against 44.00 ms), despite having
+roughly a tenth of the parameters. This is a known consequence of
+depthwise-separable convolution: it reduces the multiply--accumulate count but
+exhibits poor cache locality and low arithmetic intensity on general-purpose
+CPUs, so it benefits chiefly from accelerator-class hardware. On the GPU the
+expected ordering is restored and MobileNetV2 is modestly faster than ResNet50.
+The practical lesson is that an architecture marketed as "mobile" is not
+automatically the fastest choice on the hardware actually available. Second,
+the gap between mean and 95th-percentile latency is at most a few milliseconds
+for every model on both devices, so the throughput figures represent
+steady-state behaviour rather than a favourable best case.
+
+\subsection{Multi-Seed Stability}
+
+With only 139 test images, a single misclassification moves accuracy by about
+0.7 percentage points, so a single-seed figure carries non-negligible sampling
+uncertainty. The whole cycle---re-split, re-train, re-evaluate---was therefore
+repeated for seeds $\{42, 7, 13\}$. Table~\ref{tab:sweep} reports the median
+with the min--max range, and Figure~\ref{fig:comparison} shows the same data
+with min--max whiskers.
+
+\begin{table}[H]
+\caption{Multi-seed test-set metrics: median across three independent
+seeds, with the [min--max] range in brackets. Each seed induces a fresh
+stratified partition, so the spread reflects partition sensitivity as well as
+optimisation noise.}
+\label{tab:sweep}
+\centering
+\begin{tabular}{lccc}
+\toprule
+\textbf{Model} & \textbf{Accuracy} & \textbf{Macro F1} & \textbf{Unripe recall} \\
+\midrule
+ResNet50 (TL)    & \textbf{0.993} [0.986--1.000] & \textbf{0.989} [0.979--1.000] & 1.000 [0.967--1.000] \\
+MobileNetV2 (TL) & 0.986 [0.986--0.993]          & 0.979 [0.978--0.990]          & 1.000 [0.933--1.000] \\
+Custom CNN       & 0.971 [0.964--0.986]          & 0.959 [0.949--0.979]          & 1.000 [0.967--1.000] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/model_comparison.png}
+\caption{Accuracy, macro-F1 and unripe recall across three seeds. Bars give the
+median; whiskers give the minimum and maximum over the three runs.}
+\label{fig:comparison}
+\end{figure}
+
+The architecture ordering (ResNet50 $\geq$ MobileNetV2 $\geq$ custom CNN) is
+stable across all three seeds, so it is not an artefact of one fortunate
+partition. Unripe recall holds at a median of 100\% for every model, with a
+worst single-seed value of 93.3\% (MobileNetV2). The residual spread is a
+candid reminder that the absolute figures should not be read to more precision
+than a 139-image test set supports: ResNet50's perfect score on seed 7 is one
+partition's outcome, not evidence that golden-berry classification is solved.
+
+\subsection{Comparison with Prior Work}
+
+The comparison with the Cape gooseberry literature must be drawn carefully.
+De-la-Torre et al.~\cite{delatorre2019} report a best F-measure of
+approximately 72\% and Castro et al.~\cite{castro2019} up to 93.0\% accuracy,
+against the 99.3\% median accuracy reported here. \textbf{These numbers are not
+commensurable, and the difference is not evidence that the present method is
+superior.} Their task is a seven-level ordinal scale; ours is a two-class
+decision, and collapsing seven ordered levels into two well-separated ones
+removes exactly the confusions---between adjacent ripeness levels---that
+dominate their error budget. Their acquisition is also materially better than
+ours: a fixed camera under controlled illumination with five expert annotators,
+against our single-annotator web-scraped corpus.
+
+What the comparison does support is a narrower and more defensible claim about
+\emph{representation}. Their pipeline requires an explicit and consequential
+feature-engineering stage: choose colour spaces, concatenate nine channel
+means, then search over PCA, LDA, ICA, ECFS and MCFS for a subspace that
+separates the classes. The CNNs here consume raw RGB pixels and required no
+colour-space selection at all---the first convolutional layer learns whatever
+channel recombination the task needs. For the binary safety boundary, that
+learned representation is sufficient to reach ceiling performance even with a
+0.24 M-parameter network trained from scratch. The colour-space selection
+question that occupies~\cite{delatorre2019,delatorre2019b} is, for this
+particular decision, dissolved rather than answered.
+
+Two caveats keep this claim honest. Their channel-mean representation is far
+cheaper to compute and remains the right choice when a fruit must be described
+by a handful of interpretable scalars, or where no accelerator exists. And
+their seven-level output is more useful commercially---it supports pricing and
+shelf-life decisions that a binary label cannot. The natural synthesis, which
+we propose as future work, is to apply a CNN to their seven-level scale on
+their controlled acquisition rig, which would for the first time make the two
+approaches directly comparable.
+
+Against the one prior golden-berry CNN study~\cite{taquilavelasquez2024}, the
+present work differs in three ways that matter: it isolates ripeness rather
+than conflating it with bruising and mould under a \emph{good\,/\,no-good}
+label; it evaluates on a held-out test set never touched during model
+selection, rather than on the validation split; and it reports inference
+latency, without which no deployment claim can be assessed.
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+The following limitations bound the interpretation of these results, and the
+first is the most serious.
+
+\begin{enumerate}[leftmargin=*,labelsep=4.9mm]
+\item \textbf{Web-sourced data.} The dataset is drawn from public web imagery,
+      not from a controlled capture at a packhouse. Lighting, viewpoint,
+      background and presentation follow stock-photography conventions, and
+      some ripe-class images carry visible watermarks that a CNN could in
+      principle exploit as a class-correlated shortcut. The reported
+      accuracies should therefore be read as an \emph{upper bound} on field
+      performance, and the corpus under-represents precisely the hard cases a
+      real line produces: motion blur, occlusion within clusters, and
+      transitional specimens at the exact colour boundary.
+\item \textbf{Binary label.} Only the coarse ripe/unripe distinction is
+      modelled, motivated by the solanine boundary. A finer ordinal scale, as
+      used in~\cite{castro2019,delatorre2019,fischer2005}, would be more useful
+      for pricing and shelf-life decisions.
+\item \textbf{Small test set.} With 139 test images and a $3.7\!:\!1$ skew,
+      single-seed metrics are sensitive to which images land in the test split.
+      The three-seed sweep quantifies this but does not eliminate it.
+\item \textbf{Single annotator.} Labels were assigned by one annotator without
+      an independent second pass, so inter-annotator agreement is unquantified.
+\item \textbf{Hardware specificity.} GPU timings were obtained on the Apple
+      Silicon \texttt{mps} backend, which is representative of consumer
+      hardware but not of data-centre GPUs; CPU timings are single-core, and
+      multi-core or batched inference would shift the trade-offs.
+\item \textbf{Residual leakage risk.} Perceptual hashing removes near-identical
+      duplicates, but \emph{semantic} near-duplicates---the same physical fruit
+      photographed from slightly different angles---could survive it and
+      modestly inflate test accuracy.
+\end{enumerate}
+
+The colour cue that makes this task tractable is also the cue most likely to
+degrade under coloured ambient light or an unusual white balance, so a deployed
+system would benefit from colour-constancy preprocessing and periodic
+recalibration against freshly captured packhouse images.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Conclusions and Future Work}
+\label{sec:conclusions}
+
+This paper addressed the classification of golden berry
+(\textit{Physalis peruviana}) ripeness at the boundary that matters for food
+safety: the transition from the solanine-bearing green stage to the edible
+orange one. Departing from the channel-mean-plus-classical-classifier tradition
+that prior work on this species has followed, we learned the decision directly
+from raw colour images with convolutional neural networks, and evaluated
+accuracy and inference latency together rather than accuracy alone.
+
+Four findings stand out. First, the binary ripe/unripe decision is learnable
+from raw pixels without any colour-space engineering: all three architectures
+exceeded 96\% test accuracy, with ResNet50 reaching a median of 99.3\%,
+MobileNetV2 98.6\% and the from-scratch custom CNN 97.1\%. Second, recall on
+the safety-critical unripe class held at a median of 100\% for all three
+models, never falling below 93.3\% in any single run. Third, error direction
+does not track accuracy: MobileNetV2 was the only model to make unsafe errors
+on the primary split despite ranking second on accuracy, so unripe recall and
+not headline accuracy should govern model selection. Fourth, all three models
+meet commercial sorting-line throughput (10--30 fps) even on a single CPU core,
+and the 0.24 M-parameter custom CNN reaches 378 fps on a consumer GPU, so the
+hardware barrier to deployment is low.
+
+For a packhouse, the practical recommendation is to deploy ResNet50 where an
+accelerator is available and accuracy is paramount, or the custom CNN where
+cost, throughput or embedded operation dominate---and to pair either with a
+conservative decision threshold. MobileNetV2 occupies an awkward middle ground
+on this task: intermediate accuracy, the only unsafe errors on the primary
+split, no speed advantage over the custom CNN on the GPU, and slower than
+ResNet50 on the CPU.
+
+These conclusions are bounded by the web-sourced dataset
+(Section~\ref{sec:limitations}), and the accuracies should be treated as an
+upper bound on field performance. Four directions follow directly. The most
+important is \textbf{field re-collection}: capturing images on an operating
+sorting line, under packhouse illumination and with multiple expert annotators,
+would both remove the stock-photography confound and permit an honest
+measurement of the distribution shift between web and field imagery. Second, a
+\textbf{direct comparison against the classical pipeline} on a common dataset
+and a common label space---applying a CNN to the seven-level scale of
+Fischer et al.~\cite{fischer2005} on the controlled acquisition rig
+of~\cite{castro2019,delatorre2019}---would settle whether the representational
+advantage claimed here survives at finer label granularity, where adjacent-level
+confusions dominate. Third, \textbf{extension to an ordinal scale} would make
+the output commercially actionable for pricing and shelf-life, not merely for
+safety gating. Fourth, \textbf{hardware integration} with a conveyor and
+ejector would convert the latency figures reported here into an end-to-end
+throughput measurement for a complete sorting machine.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\vspace{6pt}
+
+% TODO: Confirm the author-contribution statement with your supervisor and
+% adjust the initials/roles to reflect the actual division of labour.
+\authorcontributions{Conceptualization, N.R.V. and N.A.G.; methodology, N.R.V.;
+software, N.R.V.; validation, N.R.V.; formal analysis, N.R.V.; investigation,
+N.R.V.; data curation, N.R.V.; writing---original draft preparation, N.R.V.;
+writing---review and editing, N.R.V. and N.A.G.; visualization, N.R.V.;
+supervision, N.A.G. All authors have read and agreed to the published version
+of the manuscript.}
+
+% TODO: Replace if the work received any funding.
+\funding{This research received no external funding.}
+
+\dataavailability{The curated image manifests, trained model weights and the
+complete code required to reproduce every figure and table in this paper are
+available from the corresponding author on reasonable request.}
+% TODO: Consider depositing the dataset and code publicly (e.g., Zenodo or
+% GitHub) and citing the DOI here. MDPI encourages this and reviewers of a
+% dataset-contribution paper will very likely ask for it.
+
+\conflictsofinterest{The authors declare no conflict of interest.}
+
+\abbreviations{The following abbreviations are used in this manuscript:\\
+
+\noindent
+\begin{tabular}{@{}ll}
+ANN   & Artificial neural network\\
+CNN   & Convolutional neural network\\
+DT    & Decision tree\\
+FN    & False negative\\
+FP    & False positive\\
+fps   & Frames per second\\
+KNN   & $k$-nearest neighbours\\
+MPS   & Metal Performance Shaders (Apple GPU backend)\\
+pHash & Perceptual hash\\
+PCA   & Principal component analysis\\
+SVM   & Support vector machine\\
+TL    & Transfer learning\\
+TN    & True negative\\
+TP    & True positive\\
+\end{tabular}}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\reftitle{References}
+
+\externalbibliography{yes}
+\bibliography{references}
+
+\end{document}
